@@ -6,8 +6,9 @@ class Lazy:
             self._data = self._initialiser()
 
             def new_getattr(self, attr):
-                ga = getattr(self._data, attr)
-                return ga if ga is not None else ga.__getattr__(attr)
+                if hasattr(self._data, attr):
+                    return getattr(self._data, attr)
+                return self._data.__getattr__(attr)
 
             self._i_getattr = new_getattr
 
