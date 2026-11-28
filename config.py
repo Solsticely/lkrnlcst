@@ -233,8 +233,8 @@ class EccBitstream:
         # Wire format settings
         self.page_row_count: int = P.bin_count - 2
         self.page_col_count: int = self.rs_blk_size * self.rs_alphabet_bitcount
-        self.empty_page_col: np.ndarray = np.zeros(self.page_row_count)
-        self.empty_page_row: np.ndarray = np.zeros(self.page_col_count)
+        self.empty_page_col: np.ndarray = np.zeros(self.page_row_count, dtype=np.uint8)  # TODO: review dtypes
+        self.empty_page_row: np.ndarray = np.zeros(self.page_col_count, dtype=np.uint8)  # TODO: review dtypes
 
 
 def set_opt_level(new: int) -> None:
