@@ -210,7 +210,7 @@ class EccBitstream:
         ERROR_RATE = 1/16
 
         # Do not correct errors
-        self.disable_ecc: bool = {None:False,"0":False,"1":True}[os.environ["LKRNLCST_NOECC"]]
+        self.disable_ecc: bool = {None:False,"0":False,"1":True}[os.environ.get("LKRNLCST_NOECC")]
 
         # Reed solomon settings
         self.rs_blk_size: int = E.GF_PRIME ** E.GF_SIZE - 1
