@@ -134,11 +134,14 @@ def page_codec(data: U.ChunkEater, is_encoding: bool) -> np.ndarray:
 def encode_message(instream: U.ChunkEater) -> np.ndarray:
     msg_len = C.B.rs_msg_size * C.B.rs_alphabet_bitcount
     msg = np.ndarray(msg_len, dtype=np.uint8)  # TODO: review dtypes
-    for i in range(len(msg)):
+    is_zero = True
+    for i in range(msg_len):
         msg[i] = instream.next()
+        is_zero = is_zero and msg[i] == 0
+    if is_zero:
+        return C.B.empty_page_row
     msg = bits_to_bytes(msg, C.B.rs_alphabet_bitcount, False)
-    # TODO: write with numpy
-    row = list(C.B.rs.encode(msg))
+    row = C.B.rs.encode(msg)
     assert len(row) == C.B.rs_blk_size
     row = np.array(bytes_to_bits(row, C.B.rs_alphabet_bitcount), dtype=np.uint8) # TODO: review dtypes
     assert len(row) == C.B.page_col_count
@@ -147,9 +150,9 @@ def encode_message(instream: U.ChunkEater) -> np.ndarray:
 
 def decode_message(block: np.ndarray) -> np.ndarray:
     msg_len = C.B.rs_msg_size * C.B.rs_alphabet_bitcount
-    if C.B.disable_ecc:
-        return block[:msg_len]
     assert len(block) == C.B.page_col_count
+    if C.B.disable_ecc or np.all(block == 0):
+        return block[:msg_len]
     block = bits_to_bytes(block, C.B.rs_alphabet_bitcount, False)
     msg = C.B.rs.decode(block)
     assert len(msg) == C.B.rs_msg_size
@@ -157,48 +160,68 @@ def decode_message(block: np.ndarray) -> np.ndarray:
     assert len(msg) == msg_len
     return msg
 
-def bytes_to_bits(data: bytes | list[int], bits_per_symbol: int=8) -> list[int]:
+def bytes_to_bits(data: bytes | np.ndarray, bits_per_symbol: int=8) -> np.ndarray[np.uint8]:
+    # TODO: Is this possible to write with numpy?
+    # Maybe use np.packbits/unpackbits
     # MSB first
     assert bits_per_symbol > 0
-    format_str = "%0"+str(bits_per_symbol)+"d"
-    out = []
-    for i in data:
-        out.extend(int(i) for i in format_str%int(bin(i)[2:]))
+    out = np.ndarray(len(data) * bits_per_symbol, dtype=np.uint8)
+
+    for byte_inx, byte in enumerate(data):
+        for i in range(bits_per_symbol):
+            bit = (byte>>i)&1
+            assert 0<=bit<=1
+            out[(byte_inx+1)*bits_per_symbol-1-i] = bit
+
     return out
 
-def bits_to_bytes(data: list[int], bits_per_symbol: int=8, as_bytes: bool = True) -> list[int]:
+def bits_to_bytes(data: np.ndarray, bits_per_symbol: int=8, as_bytes: bool = True) -> np.ndarray | bytes:
+    # TODO: Is this possible to write with numpy?
+    # Maybe use np.packbits/unpackbits
     # MSB first
     assert bits_per_symbol > 0
-    if as_bytes:
-        assert bits_per_symbol <= 8
-    out = []
-    residue = ""
+
+    out_len, excess = divmod(len(data), bits_per_symbol)
+
+    assert excess == 0, f"ERROR: Excess bits when grouping bits: {excess}"
+    assert bits_per_symbol <= 8 or not as_bytes
+
+    out = np.ndarray(out_len, dtype=np.uint8) # TODO: review dtypes
+    out_inx = 0
+    residue = 0
+    residue_len = 0
+
     for i in data:
         assert 0<=i<=1
-        # assert isinstance(i,int)
-        residue += str(i)
-        while len(residue) >= bits_per_symbol:
-            out.append(int(residue[:8],2))
-            residue = residue[8:]
+        residue = (residue << 1) | i
+        residue_len += 1
 
-    if len(residue) != 0:
-        print(f"WARNING: Extra residue bits when grouping bits: {residue}")
+        if residue_len == bits_per_symbol:
+            out[out_inx] = residue
+            out_inx += 1
+            residue_len, residue = 0, 0
+
+    assert residue_len == 0
 
     return bytes(out) if as_bytes else out
 
-def interleave(data: list, stride: int) -> list:
-    # TODO: write with numpy (reshape -> transpose -> reshape)
-    if stride == 1: return data
-    assert stride > 1
-    assert len(data)%stride == 0, "Interleaving operation will result in ungrouped excess"
-    interleave_count = len(data)//stride
-    out = [None]*len(data)
-    for offset in range(stride):
-        for index in range(interleave_count):
-            out[index + offset * interleave_count] = data[index * stride + offset]
 
-    assert None not in out
-    return out
+def interleave(data: np.ndarray, stride: int) -> np.ndarray:
+    assert stride != 0
+    total_count = len(data)
+    interleave_count, remainder = divmod(total_count, abs(stride))
+    assert remainder == 0, "Interleaving operation will result in ungrouped excess"
+    
+    if stride < 0:
+        stride, interleave_count = interleave_count, -stride
+
+    if stride == 1 or stride == len(data):
+        return data
+    data = np.reshape(data, (interleave_count, stride), 'C')
+    data = np.transpose(data)
+    data = np.reshape(data, total_count, 'C')
+
+    return data
     
 
 if __name__ == "__main__":
@@ -210,14 +233,16 @@ if __name__ == "__main__":
 
     data = bytes_to_bits(sourcebytes)
     columns = []
-    data *= 1 # Increase to 1024-8192 if you want to benchmark
+    data = np.tile(data, 8) # Increase to 1024-8192 if you want to benchmark
 
     # Encode
     print("Encoding %d bits of data" % (len(data)))
+    bar = tqdm(data, desc="decoded data")
     count = 0
-    for i in tqdm(encode(U.ChunkEater(data, 0))):
+    for i in tqdm(encode(U.ChunkEater(bar, 0)), desc="encoded data"):
         columns.append(i)
         count += 1
+    bar.close()
 
     duration = count * C.P.WIN_SIZE/C.HZ
     print("Encoded %d pages, equating to %.2fs of audio" % (count, duration))
@@ -242,9 +267,11 @@ if __name__ == "__main__":
     # Decode
     newdata = []
     print("Decoding")
-    for i in tqdm(decode(U.ChunkEater(columns, C.B.empty_page_col))):
+    bar = tqdm(columns, desc="corrupt data")
+    for i in tqdm(decode(U.ChunkEater(bar, C.B.empty_page_col)), desc="decoded data"):
         newdata.extend((int(j) for j in i))
-
+    bar.close()
+    
     newbytes = bits_to_bytes(newdata)
     
     print("Decode result:")
@@ -258,7 +285,7 @@ if __name__ == "__main__":
     # assert encoded_data == columns
     # encoded_data = U.ChunkEater(encoded_data, C.B.empty_page_col)
     # decoded_data = decode_interleave_pages(encoded_data)
-    # decoded_data = bytes([byte for col in list(decoded_data) for byte in col])
+    # decoded_data = bytes([byte for col in decoded_data for byte in col])
     # decoded_data = bits_to_bytes(decoded_data)
     # print(decoded_data.rstrip(b"\0"))
     # assert bits_to_bytes(bytes_to_bits(sourcebytes, 7), 7) == sourcebytes

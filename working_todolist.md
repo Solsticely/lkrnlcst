@@ -11,8 +11,8 @@ Error correction is the current focus.
 1. ~~Import the `galois` package (need to rename `galois.py`. maybe rename
    `galois.py` to `galoispn.py` for GF(p^n)).~~
 2. ~~Implement RS/BCH ECC code in the error_correction package.~~
-3. Update various functions in the error_correction package to use numpy instead of
-   python's list augmentation.
+3. ~~update various functions in the error_correction package to use numpy instead
+   of python's list augmentation.~~
 4. Connect error_correction to modulate/demodulate.
 5. Use requirements.txt, write simple devenv setup code in bash
 6. ~~Write test code that takes wire data, corrupts a few bits, and decodes it.~~
