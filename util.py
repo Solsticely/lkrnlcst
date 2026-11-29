@@ -26,9 +26,6 @@ def bits_to_bytes(data: np.ndarray, bits_per_symbol: int) -> int:
     # MSB first
     assert bits_per_symbol > 0
 
-    out_len, excess = divmod(len(data), bits_per_symbol)
-    assert excess == 0, 
-
     residue = 0
     residue_len = 0
 
