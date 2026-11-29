@@ -140,10 +140,10 @@ def encode_message(instream: U.ChunkEater) -> np.ndarray:
         is_zero = is_zero and msg[i] == 0
     if is_zero:
         return C.B.empty_page_row
-    msg = U.bits_to_bytes(msg, C.B.rs_alphabet_bitcount, False)
+    msg = [*U.bits_to_bytes(msg, C.B.rs_alphabet_bitcount)]
     row = C.B.rs.encode(msg)
     assert len(row) == C.B.rs_blk_size
-    row = np.array(U.bytes_to_bits(row, C.B.rs_alphabet_bitcount), dtype=np.uint8) # TODO: review dtypes
+    row = np.array([*U.bytes_to_bits(row, C.B.rs_alphabet_bitcount)], dtype=np.uint8)  # Appropriate dtype, we're dealing with bits
     assert len(row) == C.B.page_col_count
 
     return row
@@ -153,10 +153,10 @@ def decode_message(block: np.ndarray) -> np.ndarray:
     assert len(block) == C.B.page_col_count
     if C.B.disable_ecc or np.all(block == 0):
         return block[:msg_len]
-    block = U.bits_to_bytes(block, C.B.rs_alphabet_bitcount, False)
+    block = [*U.bits_to_bytes(block, C.B.rs_alphabet_bitcount)]
     msg = C.B.rs.decode(block)
     assert len(msg) == C.B.rs_msg_size
-    msg = U.bytes_to_bits(msg, C.B.rs_alphabet_bitcount)
+    msg = np.ndarray([*U.bytes_to_bits(msg, C.B.rs_alphabet_bitcount)], dtype=np.uint8)  # Appropriate dtype, we're dealing with bits
     assert len(msg) == msg_len
     return msg
 
@@ -186,7 +186,7 @@ if __name__ == "__main__":
 
     sourcebytes = b"i get mad whenever i see the self driving car from sanfrancisco! "
 
-    data = U.bytes_to_bits(sourcebytes)
+    data = np.ndarray([*U.bytes_to_bits(sourcebytes, 8)], dtype=np.uint8)  # Appropriate dtype, we're dealing with bits
     columns = []
     data = np.tile(data, 8) # Increase to 1024-8192 if you want to benchmark
 
@@ -227,7 +227,7 @@ if __name__ == "__main__":
         newdata.extend((int(j) for j in i))
     bar.close()
     
-    newbytes = U.bits_to_bytes(newdata)
+    newbytes = bytes(U.bits_to_bytes(newdata, 8))
     
     print("Decode result:")
     print(repr(newbytes[:len(sourcebytes)]))

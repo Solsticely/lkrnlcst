@@ -4,37 +4,31 @@ import numpy as np
 import config as C
 
 
-def bytes_to_bits(data: bytes | np.ndarray, bits_per_symbol: int=8) -> np.ndarray[np.uint8]:
+# bytes_to_bits is a streaming function!
+def bytes_to_bits(data: bytes | np.ndarray, bits_per_symbol: int) -> np.ndarray[np.uint8]:
     # TODO: Is this possible to write with numpy?
-    # TODO: Make this streaming
-    # Maybe use np.packbits/unpackbits
+    # maybe chunk the input data and do it in batches with np.packbits/unpackbits?
     # MSB first
     assert bits_per_symbol > 0
-    out = np.ndarray(len(data) * bits_per_symbol, dtype=np.uint8)
 
     for byte_inx, byte in enumerate(data):
+        assert byte >> bits_per_symbol == 0, f"Extra information in byte: {bin(byte >> bits_per_symbol)}"
         for i in range(bits_per_symbol):
-            bit = (byte>>i)&1
+            bit = (byte >> (bits_per_symbol-i-1)) & 1
             assert 0<=bit<=1
-            out[(byte_inx+1)*bits_per_symbol-1-i] = bit
-
-    return out
+            yield bit
 
 
-def bits_to_bytes(data: np.ndarray, bits_per_symbol: int=8, as_bytes: bool = True) -> np.ndarray | bytes:
+# bits_to_bytes is a streaming function!
+def bits_to_bytes(data: np.ndarray, bits_per_symbol: int) -> int:
     # TODO: Is this possible to write with numpy?
-    # TODO: Make this streaming
-    # Maybe use np.packbits/unpackbits
+    # maybe chunk the input data and do it in batches with np.packbits/unpackbits?
     # MSB first
     assert bits_per_symbol > 0
 
     out_len, excess = divmod(len(data), bits_per_symbol)
+    assert excess == 0, 
 
-    assert excess == 0, f"ERROR: Excess bits when grouping bits: {excess}"
-    assert bits_per_symbol <= 8 or not as_bytes
-
-    out = np.ndarray(out_len, dtype=np.uint8) # TODO: review dtypes
-    out_inx = 0
     residue = 0
     residue_len = 0
 
@@ -44,19 +38,10 @@ def bits_to_bytes(data: np.ndarray, bits_per_symbol: int=8, as_bytes: bool = Tru
         residue_len += 1
 
         if residue_len == bits_per_symbol:
-            out[out_inx] = residue
-            out_inx += 1
+            yield residue
             residue_len, residue = 0, 0
 
-    assert residue_len == 0
-
-    return bytes(out) if as_bytes else out
-
-
-def chunk(list, size, default=0):
-    out = [list[i:i+size] for i in range(0, len(list), size)]
-    out[-1] += (size-len(out[-1])) * [default]
-    return out
+    assert residue_len == 0, f"ERROR: Excess bits when grouping bits: {bin(residue+(1<<bits_per_symbol)[2:][-bits_per_symbol:])}"
 
 
 def chunk_streaming(list, size, default=0):
