@@ -144,7 +144,7 @@ class EccBitstream:
         
         # --- Galois field properties ---
         self.GF_PRIME = P.FM_BASE
-        self.GF_SIZE = 8
+        self.GF_SIZE = 3
 
         assert self.GF_PRIME == 2, "Only binary error correction implemented"
 
@@ -200,7 +200,7 @@ class EccBitstream:
         if CONWAY_POLY is None:
             poly_display = "".join(str(i) for i in self.gf.irreducible_poly.coeffs)
             print("WARNING: Uncached conway polynomial!")
-            print(f"WARNING: Store the polynomial in config.py for a faster load time")
+            print("WARNING: Store the polynomial in config.py for a faster load time")
             print(f"WARNING:\telif gf_tuple == {gf_tuple}:\nWARNING:\t    CONWAY_POLY = {poly_display}")
 
         # --- Wire format settings ---
