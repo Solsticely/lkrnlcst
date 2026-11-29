@@ -4,10 +4,66 @@ import numpy as np
 import config as C
 
 
+def bytes_to_bits(data: bytes | np.ndarray, bits_per_symbol: int=8) -> np.ndarray[np.uint8]:
+    # TODO: Is this possible to write with numpy?
+    # TODO: Make this streaming
+    # Maybe use np.packbits/unpackbits
+    # MSB first
+    assert bits_per_symbol > 0
+    out = np.ndarray(len(data) * bits_per_symbol, dtype=np.uint8)
+
+    for byte_inx, byte in enumerate(data):
+        for i in range(bits_per_symbol):
+            bit = (byte>>i)&1
+            assert 0<=bit<=1
+            out[(byte_inx+1)*bits_per_symbol-1-i] = bit
+
+    return out
+
+
+def bits_to_bytes(data: np.ndarray, bits_per_symbol: int=8, as_bytes: bool = True) -> np.ndarray | bytes:
+    # TODO: Is this possible to write with numpy?
+    # TODO: Make this streaming
+    # Maybe use np.packbits/unpackbits
+    # MSB first
+    assert bits_per_symbol > 0
+
+    out_len, excess = divmod(len(data), bits_per_symbol)
+
+    assert excess == 0, f"ERROR: Excess bits when grouping bits: {excess}"
+    assert bits_per_symbol <= 8 or not as_bytes
+
+    out = np.ndarray(out_len, dtype=np.uint8) # TODO: review dtypes
+    out_inx = 0
+    residue = 0
+    residue_len = 0
+
+    for i in data:
+        assert 0<=i<=1
+        residue = (residue << 1) | i
+        residue_len += 1
+
+        if residue_len == bits_per_symbol:
+            out[out_inx] = residue
+            out_inx += 1
+            residue_len, residue = 0, 0
+
+    assert residue_len == 0
+
+    return bytes(out) if as_bytes else out
+
+
 def chunk(list, size, default=0):
     out = [list[i:i+size] for i in range(0, len(list), size)]
     out[-1] += (size-len(out[-1])) * [default]
     return out
+
+
+def chunk_streaming(list, size, default=0):
+    eater = ChunkEater(list, default)
+    while not eater.is_eof:
+        chunk = [eater.next() for _i in range(size)]
+        yield chunk
 
 
 def make_rolling_mask(window_size: int, offset_size: int):

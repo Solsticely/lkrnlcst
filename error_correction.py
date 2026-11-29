@@ -140,10 +140,10 @@ def encode_message(instream: U.ChunkEater) -> np.ndarray:
         is_zero = is_zero and msg[i] == 0
     if is_zero:
         return C.B.empty_page_row
-    msg = bits_to_bytes(msg, C.B.rs_alphabet_bitcount, False)
+    msg = U.bits_to_bytes(msg, C.B.rs_alphabet_bitcount, False)
     row = C.B.rs.encode(msg)
     assert len(row) == C.B.rs_blk_size
-    row = np.array(bytes_to_bits(row, C.B.rs_alphabet_bitcount), dtype=np.uint8) # TODO: review dtypes
+    row = np.array(U.bytes_to_bits(row, C.B.rs_alphabet_bitcount), dtype=np.uint8) # TODO: review dtypes
     assert len(row) == C.B.page_col_count
 
     return row
@@ -153,57 +153,12 @@ def decode_message(block: np.ndarray) -> np.ndarray:
     assert len(block) == C.B.page_col_count
     if C.B.disable_ecc or np.all(block == 0):
         return block[:msg_len]
-    block = bits_to_bytes(block, C.B.rs_alphabet_bitcount, False)
+    block = U.bits_to_bytes(block, C.B.rs_alphabet_bitcount, False)
     msg = C.B.rs.decode(block)
     assert len(msg) == C.B.rs_msg_size
-    msg = bytes_to_bits(msg, C.B.rs_alphabet_bitcount)
+    msg = U.bytes_to_bits(msg, C.B.rs_alphabet_bitcount)
     assert len(msg) == msg_len
     return msg
-
-def bytes_to_bits(data: bytes | np.ndarray, bits_per_symbol: int=8) -> np.ndarray[np.uint8]:
-    # TODO: Is this possible to write with numpy?
-    # Maybe use np.packbits/unpackbits
-    # MSB first
-    assert bits_per_symbol > 0
-    out = np.ndarray(len(data) * bits_per_symbol, dtype=np.uint8)
-
-    for byte_inx, byte in enumerate(data):
-        for i in range(bits_per_symbol):
-            bit = (byte>>i)&1
-            assert 0<=bit<=1
-            out[(byte_inx+1)*bits_per_symbol-1-i] = bit
-
-    return out
-
-def bits_to_bytes(data: np.ndarray, bits_per_symbol: int=8, as_bytes: bool = True) -> np.ndarray | bytes:
-    # TODO: Is this possible to write with numpy?
-    # Maybe use np.packbits/unpackbits
-    # MSB first
-    assert bits_per_symbol > 0
-
-    out_len, excess = divmod(len(data), bits_per_symbol)
-
-    assert excess == 0, f"ERROR: Excess bits when grouping bits: {excess}"
-    assert bits_per_symbol <= 8 or not as_bytes
-
-    out = np.ndarray(out_len, dtype=np.uint8) # TODO: review dtypes
-    out_inx = 0
-    residue = 0
-    residue_len = 0
-
-    for i in data:
-        assert 0<=i<=1
-        residue = (residue << 1) | i
-        residue_len += 1
-
-        if residue_len == bits_per_symbol:
-            out[out_inx] = residue
-            out_inx += 1
-            residue_len, residue = 0, 0
-
-    assert residue_len == 0
-
-    return bytes(out) if as_bytes else out
 
 
 def interleave(data: np.ndarray, stride: int) -> np.ndarray:
@@ -231,7 +186,7 @@ if __name__ == "__main__":
 
     sourcebytes = b"i get mad whenever i see the self driving car from sanfrancisco! "
 
-    data = bytes_to_bits(sourcebytes)
+    data = U.bytes_to_bits(sourcebytes)
     columns = []
     data = np.tile(data, 8) # Increase to 1024-8192 if you want to benchmark
 
@@ -272,20 +227,9 @@ if __name__ == "__main__":
         newdata.extend((int(j) for j in i))
     bar.close()
     
-    newbytes = bits_to_bytes(newdata)
+    newbytes = U.bits_to_bytes(newdata)
     
     print("Decode result:")
     print(repr(newbytes[:len(sourcebytes)]))
     print("Expected:")
     print(repr(sourcebytes))
-
-    # src_data = U.ChunkEater(bytes_to_bits(sourcebytes),0)
-    # encoded_data = [*encode_interleave_pages(src_data)]
-    # print(encoded_data, columns)
-    # assert encoded_data == columns
-    # encoded_data = U.ChunkEater(encoded_data, C.B.empty_page_col)
-    # decoded_data = decode_interleave_pages(encoded_data)
-    # decoded_data = bytes([byte for col in decoded_data for byte in col])
-    # decoded_data = bits_to_bytes(decoded_data)
-    # print(decoded_data.rstrip(b"\0"))
-    # assert bits_to_bytes(bytes_to_bits(sourcebytes, 7), 7) == sourcebytes
