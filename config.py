@@ -140,7 +140,7 @@ opt_level: int = 0
 class EccBitstream:
     def __init__(self):
         import galois
-        ERROR_RATE = 1/16
+        ERROR_RATE = 1/4
         
         # --- Galois field properties ---
         self.GF_PRIME = P.FM_BASE
