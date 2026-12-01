@@ -83,27 +83,52 @@ def decode(columns: U.ChunkEater) -> np.ndarray:
         for message in decode_interleave_pages(columns):
             yield message
 
-# Encodes a book, which is a series of pages whose columns are interleaved
-def encode_interleave_pages(instream: U.ChunkEater) -> np.ndarray:
-    # TODO: Interleave pages, see other TODO comment under blip
-    # TODO: make a shared interleave function that interleaves inputs with stride n
-    for column in encode_page(instream):
-        yield column
 
-def decode_interleave_pages(columns: U.ChunkEater) -> np.ndarray:
-    # TODO: Interleave pages, see other TODO comment under blip
-    for message in decode_page(columns):
-        yield message
+# Encodes a book, which is a series of pages whose columns are interleaved.
+# Books roll columns
+def encode_interleave_pages(instream: U.ChunkEater) -> np.ndarray:
+    columns = np.ndarray((C.B.book_page_count * C.B.page_col_count, C.B.page_row_count), dtype=np.uint8) # TODO: review dtypes
+    for page in range(C.B.book_page_count):
+        for col_inx, column in enumerate(encode_page(instream)):
+            columns[page*C.B.page_col_count+col_inx] = column
+
+    columns = interleave(columns, C.B.page_col_count)
+
+    for col_inx, column in enumerate(columns):
+        columns[col_inx] = np.roll(column, (col_inx%C.B.page_row_count))
+
+    for col in columns:
+        yield col
+
+
+def decode_interleave_pages(columns_in: U.ChunkEater) -> np.ndarray:
+    columns = np.ndarray((C.B.book_page_count * C.B.page_col_count, C.B.page_row_count), dtype=np.uint8) # TODO: review dtypes
+    for col_inx in range(C.B.book_page_count * C.B.page_col_count):
+        columns[col_inx] = columns_in.next()
+
+    # Columns are rolled AFTER interleaving, so we have to unroll BEFORE
+    for col_inx, column in enumerate(columns):
+        columns[col_inx] = np.roll(column, -(col_inx%C.B.page_row_count))
+
+    columns = interleave(columns, -C.B.page_col_count)
+
+    for page_inx in range(C.B.book_page_count):
+        page = columns[page_inx*C.B.page_col_count:(page_inx+1)*C.B.page_col_count]
+        for message in decode_page(page):
+            yield message
+
 
 def encode_page(rows: U.ChunkEater) -> np.ndarray:
     for column in page_codec(rows, True):
         yield column
 
-def decode_page(columns: U.ChunkEater) -> np.ndarray:
+
+def decode_page(columns: np.ndarray) -> np.ndarray:
     for row in page_codec(columns, False):
         yield row
 
-def page_codec(data: U.ChunkEater, is_encoding: bool) -> np.ndarray:
+
+def page_codec(data: U.ChunkEater | np.ndarray, is_encoding: bool) -> np.ndarray:
     """
         Merged implementation of page encoding and coding.
 
@@ -115,18 +140,19 @@ def page_codec(data: U.ChunkEater, is_encoding: bool) -> np.ndarray:
     shape = [C.B.page_col_count, C.B.page_row_count]
     if is_encoding:
         shape = shape[::-1]
-    cols_or_rows: np.ndarray = np.ndarray(shape, dtype=np.uint16) # TODO: review dtypes
+    shape = tuple(shape)
 
-    for col_or_row_inx in range(shape[0]):
-        if not is_encoding:
-            cols_or_rows[col_or_row_inx] = data.next()
-        else:
+    if not is_encoding:
+        assert data.shape == shape
+        cols_or_rows: np.ndarray = data
+        
+    else:
+        cols_or_rows: np.ndarray = np.ndarray(shape, dtype=np.uint16) # TODO: review dtypes
+        for col_or_row_inx in range(shape[0]):
             cols_or_rows[col_or_row_inx] = encode_message(data)
 
     for col_or_row in cols_or_rows:
         assert len(col_or_row) == shape[1]
-
-    # TODO: do column rolling/unrolling
 
     for row_or_col_inx, row_or_col in enumerate(np.transpose(cols_or_rows)):
         yield decode_message(row_or_col) if not is_encoding else row_or_col
@@ -149,11 +175,13 @@ def encode_message(instream: U.ChunkEater) -> np.ndarray:
 
     return row
 
+
 def decode_message(block: np.ndarray) -> np.ndarray:
     msg_len = C.B.rs_msg_size * C.B.rs_alphabet_bitcount
     assert len(block) == C.B.page_col_count
     if C.B.disable_ecc or np.all(block == 0):
         return block[:msg_len]
+
     block = [*U.bits_to_bytes(block, C.B.rs_alphabet_bitcount)]
     msg = C.B.rs.decode(block)
     assert len(msg) == C.B.rs_msg_size
@@ -163,21 +191,25 @@ def decode_message(block: np.ndarray) -> np.ndarray:
 
 
 def interleave(data: np.ndarray, stride: int) -> np.ndarray:
-    assert stride != 0
     total_count = len(data)
+    assert stride != 0 and abs(stride) <= total_count
     interleave_count, remainder = divmod(total_count, abs(stride))
     assert remainder == 0, "Interleaving operation will result in ungrouped excess"
-    
+
     if stride < 0:
         stride, interleave_count = interleave_count, -stride
 
-    if stride == 1 or stride == len(data):
+    if stride == 1 or stride == total_count:
         return data
-    data = np.reshape(data, (interleave_count, stride), 'C')
-    data = np.transpose(data)
-    data = np.reshape(data, total_count, 'C')
 
-    return data
+    assert 0 < stride < total_count, "Stride calculation bug!"
+
+    newdata = np.ndarray(data.shape, dtype=data.dtype)
+
+    for i in range(interleave_count):
+        newdata[i*stride:(i+1)*stride] = data[i::interleave_count]
+
+    return newdata
     
 
 if __name__ == "__main__":
@@ -206,9 +238,9 @@ if __name__ == "__main__":
 
     # Corrupt
     # chance to corrupt this column
-    CORRUPT_COL_CHANCE = 0.01
+    CORRUPT_COL_CHANCE = 0.02
     # chance to corrupt this row
-    CORRUPT_ROW_CHANCE = 0.30
+    CORRUPT_ROW_CHANCE = 0.20
     print(end="\nCorrupting codepoints")
     for col_inx, col in enumerate(columns):
         if C.rng.random()>CORRUPT_COL_CHANCE:

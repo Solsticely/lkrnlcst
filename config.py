@@ -164,6 +164,9 @@ class EccBitstream:
             CONWAY_POLY = 10000000000101101
         elif gf_tuple == (2,8):
             CONWAY_POLY = 100011101
+        elif gf_tuple == (2, 3):
+            CONWAY_POLY = 1011
+
         if CONWAY_POLY is not None:
             poly_gf = galois.GF(self.GF_PRIME)
             CONWAY_POLY = galois.Poly([int(i) for i in str(CONWAY_POLY)], field=poly_gf)
@@ -206,6 +209,9 @@ class EccBitstream:
         # --- Wire format settings ---
         self.page_row_count: int = P.bin_count - 2
         self.page_col_count: int = self.rs_blk_size * self.rs_alphabet_bitcount
+        # This is to make column rolls lign up at the end of each book, to make sure
+        # that each row has an even amt of redundancy
+        self.book_page_count: int = self.page_row_count
         self.empty_page_col: np.ndarray = np.zeros(self.page_row_count, dtype=np.uint8)  # TODO: review dtypes
         self.empty_page_row: np.ndarray = np.zeros(self.page_col_count, dtype=np.uint8)  # TODO: review dtypes
 
