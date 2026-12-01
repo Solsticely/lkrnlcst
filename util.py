@@ -20,7 +20,7 @@ def bytes_to_bits(data: bytes | np.ndarray, bits_per_symbol: int) -> np.ndarray[
 
 
 # bits_to_bytes is a streaming function!
-def bits_to_bytes(data: np.ndarray, bits_per_symbol: int) -> int:
+def bits_to_bytes(data: np.ndarray, bits_per_symbol: int, ignore_residue: bool = False) -> int:
     # TODO: Is this possible to write with numpy?
     # maybe chunk the input data and do it in batches with np.packbits/unpackbits?
     # MSB first
@@ -38,7 +38,9 @@ def bits_to_bytes(data: np.ndarray, bits_per_symbol: int) -> int:
             yield residue
             residue_len, residue = 0, 0
 
-    assert residue_len == 0, f"ERROR: Excess bits when grouping bits: {bin(residue+(1<<bits_per_symbol)[2:][-bits_per_symbol:])}"
+    assert residue_len == 0 or ignore_residue, f"ERROR: Excess bits when grouping bits: {bin(residue+(1<<residue_len))[2:][-residue_len:]}"
+    if ignore_residue and residue_len != 0:
+        yield residue << (bits_per_symbol - residue_len)
 
 
 def chunk_streaming(list, size, default=0):
@@ -124,6 +126,7 @@ class WaveReader:
         assert self.inpt.getnchannels() == 1, "I only support mono audio"
         self.hz = self.inpt.getframerate()
         self.width = self.inpt.getsampwidth()
+        self.len = self.inpt.getnframes() / self.hz
         assert self.width in _W_IO_DTYPES, "Unsupported width"
         self.dtype = _W_IO_DTYPES[self.width]
         self.max = 2**(8*self.width-1)-1

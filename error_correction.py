@@ -131,6 +131,7 @@ def page_codec(data: U.ChunkEater, is_encoding: bool) -> np.ndarray:
     for row_or_col_inx, row_or_col in enumerate(np.transpose(cols_or_rows)):
         yield decode_message(row_or_col) if not is_encoding else row_or_col
 
+
 def encode_message(instream: U.ChunkEater) -> np.ndarray:
     msg_len = C.B.rs_msg_size * C.B.rs_alphabet_bitcount
     msg = np.ndarray(msg_len, dtype=np.uint8)  # TODO: review dtypes
@@ -156,7 +157,7 @@ def decode_message(block: np.ndarray) -> np.ndarray:
     block = [*U.bits_to_bytes(block, C.B.rs_alphabet_bitcount)]
     msg = C.B.rs.decode(block)
     assert len(msg) == C.B.rs_msg_size
-    msg = np.ndarray([*U.bytes_to_bits(msg, C.B.rs_alphabet_bitcount)], dtype=np.uint8)  # Appropriate dtype, we're dealing with bits
+    msg = np.array([*U.bytes_to_bits(msg, C.B.rs_alphabet_bitcount)], dtype=np.uint8)  # Appropriate dtype, we're dealing with bits
     assert len(msg) == msg_len
     return msg
 
@@ -186,7 +187,7 @@ if __name__ == "__main__":
 
     sourcebytes = b"i get mad whenever i see the self driving car from sanfrancisco! "
 
-    data = np.ndarray([*U.bytes_to_bits(sourcebytes, 8)], dtype=np.uint8)  # Appropriate dtype, we're dealing with bits
+    data = np.array([*U.bytes_to_bits(sourcebytes, 8)], dtype=np.uint8)  # Appropriate dtype, we're dealing with bits
     columns = []
     data = np.tile(data, 8) # Increase to 1024-8192 if you want to benchmark
 
@@ -227,7 +228,7 @@ if __name__ == "__main__":
         newdata.extend((int(j) for j in i))
     bar.close()
     
-    newbytes = bytes(U.bits_to_bytes(newdata, 8))
+    newbytes = bytes(U.bits_to_bytes(newdata, 8, True))
     
     print("Decode result:")
     print(repr(newbytes[:len(sourcebytes)]))
