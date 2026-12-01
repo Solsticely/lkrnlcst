@@ -2,8 +2,10 @@ import config as C
 import util as U
 import numpy as np
 import math
-import experiments as E
+import experiments as X
+import error_correction as E
 import time
+from tqdm import tqdm
 
 # TODO: do noise reduction
 
@@ -124,28 +126,33 @@ def process_speed_test(hz: int, data: np.ndarray, stream: U.StreamEater):
 
 # TODO: add an intermediate step to normalise volume
 def read_data(hz, stream):
-    CHUNK_SAMPSIZE = round(hz * C.P.MIN_FREQTIME)
-
     stream = U.remove_dc_bias(hz, stream, C.P.TOTAL_MINHZ)
     stream = U.StreamEater(stream)
 
-    header = read_header(hz, stream)
-    if [header, 0][1] + 1 is None:
-        print(0)
+    # header = read_header(hz, stream)
 
-    # for i in range(30):
+    CHUNK_SAMPSIZE = round(hz * C.P.MIN_FREQTIME)
     stream = time_base_correct(hz, stream)
     stream = U.SlidingReader(stream, CHUNK_SAMPSIZE, CHUNK_SAMPSIZE)
+    # stream = tqdm(stream, desc="Parsing audio stream")
 
+    final = read_body(hz, stream)
+    final = U.chunk_streaming(final, C.B.page_row_count)
+    # final = tqdm(final, desc="Decoding result")
+    final = E.decode(U.ChunkEater(final, C.B.empty_page_col))
+    # final = tqdm(final, desc="Reading decoded result")
+    final = (item for row in final for item in row)
+    final = U.bits_to_bytes(final,8, True)
+
+    for byte in final:
+        if b'\n'[0] <= byte < 128:
+            print(end="\033[36;1m%s\033[0m"%int.to_bytes(int(byte)).decode("ascii"), flush=True)
+
+
+def read_body(hz, stream):
+    CHUNK_SAMPSIZE = round(hz * C.P.MIN_FREQTIME)
     bin_bounds = [U.hz2bin(i, CHUNK_SAMPSIZE, hz) for i in C.P.freq_bounds]
-    value_thres = C.P.DFT_BIN_MULT * C.P.DFT_AMP_MUL / 2
-
     bin_c = ((len(C.P.bin_spacings) >> 1) << 1) - 2
-    bits = 0
-    bit_c = 0
-    final = b""
-    t_bit_c = 0
-
     for chunk in stream:
         try:
             dft = U.afft(chunk)
@@ -160,15 +167,7 @@ def read_data(hz, stream):
 
         for a, b in [tuple(bins[i : i + 2]) for i in range(bin_c)[::2]]:
             is_high = 1 if a < b else 0
-            bits = (bits << 1) | is_high
-            bit_c += 1
-            if bit_c == 8:
-                final += int.to_bytes(bits)
-                if b'\n'[0] <= bits < 128:
-                    print(end="\033[36;1m%s\033[0m"%int.to_bytes(bits).decode("ascii"), flush=True)
-                bit_c, bits = 0, 0
-
-    final += int.to_bytes(bits)
+            yield is_high
 
 
 def time_base_correct(hz, file):
@@ -209,14 +208,17 @@ def time_base_correct(hz, file):
         yield U.speed_adjust(window[:ROLL_SIZE], speed, approx=1==1)
 
     print(end="\nSpeed deviance: (in %age; 2*\u03c3) ")
-    E.gauss(speeds)
+    X.gauss(speeds)
 
     # No need to yield remaining data in hz_swrt, since we used padding in
     # sliding reader
 
 
 if __name__ == "__main__":
-    total_time = 0
+    # Set to 2, 3, 4 for fast decoding, set to -1 for fast iteration
+    opt_level = -1
+    C.warm_up(opt_level)
+
     before = time.time()
 
     file = U.WaveReader(C.AUD_IN_PATH)
@@ -225,4 +227,4 @@ if __name__ == "__main__":
     read_data(file.hz, file)
 
     elapsed = time.time() - before
-    print("Processed %.1f seconds of audio in %.1f seconds (%.2f×)" % (total_time, elapsed, total_time/elapsed))
+    print("Processed %.1f seconds of audio in %.1f seconds (%.2f×)" % (file.len, elapsed, file.len/elapsed))

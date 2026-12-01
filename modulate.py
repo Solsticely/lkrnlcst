@@ -1,9 +1,11 @@
 import config as C
 import util as U
+import error_correction as E
 import math
 import numpy as np
 import time
 import os
+from tqdm import tqdm
 
 
 class Phaser:
@@ -32,20 +34,23 @@ class Phaser:
 
 
 def read_aud_in_as_chunks():
-    assert math.log2(C.P.FM_BASE)-math.floor(math.log2(C.P.FM_BASE)+.0001) < .0001, "FM data modulation base is not a power of two"
-    chunk_bits = round(math.log2(C.P.FM_BASE))
+    # assert math.log2(C.P.FM_BASE)-math.floor(math.log2(C.P.FM_BASE)+.0001) < .0001, "FM data modulation base is not a power of two"
+    # chunk_bits = round(math.log2(C.P.FM_BASE))
+    assert C.P.FM_BASE == 2
 
     # TODO: make this streaming
     all = None
     with open(C.DAT_IN_PATH, "rb").detach() as file:
         all = file.readall()
 
-    as_bits = [int(j) for i in all for j in bin(i)[2:].zfill(8)]
-    as_groups = U.chunk(as_bits, chunk_bits, 0)
+    as_bits = tqdm(U.bytes_to_bits(all, 8), desc="Encoding input data")
+    with_ecc = tqdm(E.encode(U.ChunkEater(as_bits, 0)), desc="Reading encoded data")
+    as_bits = [cell for column in with_ecc for cell in column]
+    # as_groups = U.chunk(as_bits, chunk_bits, 0)
     # as_chunks = [sum([i[j] * 2**j for j in range(chunk_bits)]) for i in as_groups]
-    as_chunks = [int("".join(str(j) for j in i), 2) for i in as_groups]
-    as_floats = [i/(C.P.FM_BASE-1) for i in as_chunks]
-    with_alternates = [j for i in as_floats for j in [1-i, i]]
+    # as_chunks = [int("".join(str(j) for j in i), 2) for i in as_groups]
+    # as_floats = [i/(C.P.FM_BASE-1) for i in as_chunks]
+    with_alternates = [j for i in as_bits for j in [1-i, i]]
 
     return with_alternates
 
@@ -143,7 +148,7 @@ def modulate():
     duration = C.P.MIN_FREQTIME * C.HZ
     duration_accumulator = duration
 
-    yield training_intro()
+    # yield training_intro()
 
     tbc = Phaser(C.P.TBC_FREQ)
     clock = False
@@ -166,6 +171,10 @@ def modulate():
 
 
 def main():
+    # Set to 2, 3, 4 for fast decoding, set to -1 for fast iteration
+    opt_level = -1
+    C.warm_up(opt_level)
+
     wr = U.WaveWriter(C.AUD_OUT_PATH, C.AUD_SAMPWIDTH, C.HZ)
     total_time = 0
     before = time.time()
