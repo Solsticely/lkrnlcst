@@ -101,17 +101,24 @@ class ChunkEater:
     def __init__(self, iterator, default):
         self.iter = iterator.__iter__()
         self.default = default
-        self.counter = 0
         self.is_eof = False
+        self.peek = None
+        self.counter = 0
+        assert self.next() is None
 
     def next(self):
+        if self.is_eof:
+            return self.default
+
+        self.counter += 1
+
         try:
-            next = self.iter.__next__()
-            self.counter += 1
-            return next
+            self.peek, next = self.iter.__next__(), self.peek
         except StopIteration:
             self.is_eof = True
-            return self.default
+            self.peek, next = self.default, self.peek
+
+        return next
 
 
 _W_IO_DTYPES = {1: np.int8, 2: np.int16, 4: np.int32, 8: np.int64}
