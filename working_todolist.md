@@ -15,7 +15,7 @@ Error correction is the current focus.
    of python's list augmentation.~~
 4. ~~Make bytes_to_bits and bits_to_bytes streaming functions.~~
 5. ~~Connect error_correction to modulate/demodulate, and make SURE it works!~~
-6. Use requirements.txt, write simple devenv setup code in bash
+6. ~~Use requirements.txt, write simple devenv setup code in bash~~
 7. ~~Write test code that takes wire data, corrupts a few bits, and decodes it.~~
 8. Implement page interleaving
 9. Import `pytest`! :D

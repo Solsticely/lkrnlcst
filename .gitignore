@@ -2,3 +2,4 @@
 *.dat
 *.wav
 .ipynb_checkpoints/
+venv/
