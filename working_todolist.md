@@ -18,8 +18,8 @@ Error correction is the current focus.
 6. ~~Use requirements.txt, write simple devenv setup code in bash~~
 7. ~~Write test code that takes wire data, corrupts a few bits, and decodes it.~~
 8. ~~Implement page interleaving~~
-9. Import `pytest`! :D
-10. Set up previous tests with `pytest`
+9. ~~Import `pytest`! :D~~
+10. ~~Set up previous tests with `pytest`~~
 11. Write a test harness for audio data
 12. Write a simple audio distortion setup
 13. Use distortion setup to distort data and do a full-integration test with pytest
