@@ -17,7 +17,7 @@ Error correction is the current focus.
 5. ~~Connect error_correction to modulate/demodulate, and make SURE it works!~~
 6. ~~Use requirements.txt, write simple devenv setup code in bash~~
 7. ~~Write test code that takes wire data, corrupts a few bits, and decodes it.~~
-8. Implement page interleaving
+8. ~~Implement page interleaving~~
 9. Import `pytest`! :D
 10. Set up previous tests with `pytest`
 11. Write a test harness for audio data
