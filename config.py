@@ -181,6 +181,8 @@ class EccBitstream:
         # --- Reed solomon settings ---
         self.rs_blk_size: int = self.GF_PRIME ** self.GF_SIZE - 1
         self.rs_msg_size: int = round(self.rs_blk_size / (ERROR_RATE+1) - .5)
+        # Ensure at least 2 bits of redundancy per symbol
+        assert self.rs_blk_size > self.rs_msg_size + 1, "Error rate too small for galois field size! Increase galois field power"
         # We're using an erasure code here.
         # Block sizes are rounded up to a power of two minus one, since pypi.galois
         # only implements reed solomon codes in successive powers of two.
@@ -211,7 +213,10 @@ class EccBitstream:
         self.page_col_count: int = self.rs_blk_size * self.rs_alphabet_bitcount
         # This is to make column rolls lign up at the end of each book, to make sure
         # that each row has an even amt of redundancy
-        self.book_page_count: int = self.page_row_count
+        self.book_page_count: int = self.page_row_count // math.gcd(self.page_row_count, self.page_col_count)
+        self.chunk_size_bits: int = self.page_row_count * self.rs_msg_size * self.rs_alphabet_bitcount * self.book_page_count
+        self.ideal_file_size_multiple: int = math.lcm(self.chunk_size_bits,8)//8
+
         self.empty_page_col: np.ndarray = np.zeros(self.page_row_count, dtype=np.uint8)  # TODO: review dtypes
         self.empty_page_row: np.ndarray = np.zeros(self.page_col_count, dtype=np.uint8)  # TODO: review dtypes
 

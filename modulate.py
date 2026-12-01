@@ -174,6 +174,8 @@ def main():
     # Set to 2, 3, 4 for fast decoding, set to -1 for fast iteration
     opt_level = -1
     C.warm_up(opt_level)
+    print("The ideal file size multiple for this configuration is %d bytes" % C.B.ideal_file_size_multiple)
+    print("Chunk size for this configuration is %s bytes" % (C.B.chunk_size_bits/8.0))
 
     wr = U.WaveWriter(C.AUD_OUT_PATH, C.AUD_SAMPWIDTH, C.HZ)
     total_time = 0
@@ -185,14 +187,16 @@ def main():
 
     elapsed = time.time()-before
     filesize = os.path.getsize(C.DAT_IN_PATH)
+    effective_filesize = ((filesize*8+C.B.chunk_size_bits) // C.B.chunk_size_bits) * C.B.chunk_size_bits / 8
     lin_filesize = os.path.getsize("./linux.dat")
+    lin_effective_filesize = ((lin_filesize*8+C.B.chunk_size_bits) // C.B.chunk_size_bits) * C.B.chunk_size_bits / 8
     training_intro_time = len(training_intro()) / C.HZ
-    bytes_per_second = filesize/(total_time - training_intro_time)
+    bytes_per_second = effective_filesize/(total_time - training_intro_time)
 
     print("Generated %.1f seconds of audio in %.1f seconds (%.2f×)" % (total_time, elapsed, total_time/elapsed))
     print("Approx min/MiB: %.1f" % (1024**2/60/bytes_per_second))
     print("Approx baud: %.1f bit/s, approx storage efficiency: %.1fKiB/s" % (bytes_per_second*8, bytes_per_second/1024))
-    print("Approx final C-number w/ linux: C-%.0f (mins) \u00b1 wow&flutter & speed misconfiguration & ends" % (lin_filesize/bytes_per_second/60))
+    print("Approx final C-number w/ linux: C-%.0f (mins) \u00b1 wow&flutter & speed misconfiguration & ends" % (lin_effective_filesize/bytes_per_second/60))
     print()
     print("Baud-based measures don't count the length of training intro (%.1fs)" % (training_intro_time))
     print("PRNG state: %s" % (hex(int.from_bytes(C.rng.randbytes(16)))))
